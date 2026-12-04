@@ -1,0 +1,15 @@
+# Local settings
+.env
+
+# Android signing — never commit
+*.keystore
+*.jks
+keystore.properties
+local.properties
+
+# Build output
+android/build/
+android/app/build/
+android/.gradle/
+web/spooltag.apk
+node_modules/

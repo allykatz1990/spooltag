@@ -1,0 +1,32 @@
+# Rendered by the nginx image's envsubst step from the environment (.env).
+server {
+    listen 80;
+    root /usr/share/nginx/html;
+    index index.html;
+    add_header Cache-Control "no-cache";
+
+    location / { try_files $uri $uri/ /index.html; }
+
+    # Runtime settings for the web app
+    location = /config.json {
+        default_type application/json;
+        return 200 '{"spoolmanUiUrl": "${SPOOLMAN_UI_URL}"}';
+    }
+
+    # Spoolman API (same origin for the web app; no CORS needed)
+    location /spoolman/ {
+        proxy_pass ${SPOOLMAN_URL}/;
+    }
+
+    # Printer's Moonraker
+    location /moonraker/ {
+        proxy_pass ${MOONRAKER_URL}/;
+        proxy_set_header Host $proxy_host;
+        # Moonraker authorizes by client IP. Tailscale serve / reverse proxies add the
+        # remote client's IP; drop it so Moonraker sees this server (a trusted LAN client).
+        proxy_set_header X-Forwarded-For "";
+        proxy_set_header X-Real-IP "";
+        proxy_set_header Forwarded "";
+        proxy_read_timeout 30s;
+    }
+}

@@ -1,0 +1,14 @@
+services:
+  spooltag:
+    container_name: spooltag
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports:
+      - "${SPOOLTAG_PORT:-7913}:80"
+    environment:
+      SPOOLMAN_URL: ${SPOOLMAN_URL:?set SPOOLMAN_URL in .env}
+      MOONRAKER_URL: ${MOONRAKER_URL:?set MOONRAKER_URL in .env}
+      SPOOLMAN_UI_URL: ${SPOOLMAN_UI_URL:-}
+    volumes:
+      - ./web:/usr/share/nginx/html:ro
+      - ./templates:/etc/nginx/templates:ro

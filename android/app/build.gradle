@@ -1,0 +1,33 @@
+plugins { id "com.android.application" }
+
+def ks = new Properties()
+def ksFile = rootProject.file("keystore.properties")
+if (ksFile.exists()) ksFile.withInputStream { ks.load(it) }
+
+android {
+    namespace "net.spooltag.app"
+    compileSdk 35
+    buildToolsVersion "35.0.0"
+    defaultConfig {
+        applicationId "net.spooltag.app"
+        minSdk 26
+        targetSdk 35
+        versionCode 3
+        versionName "1.2"
+    }
+    signingConfigs {
+        release {
+            storeFile rootProject.file(ks["storeFile"] ?: "spooltag.keystore")
+            storePassword ks["storePassword"]
+            keyAlias ks["keyAlias"]
+            keyPassword ks["keyPassword"]
+        }
+    }
+    buildTypes {
+        // With no keystore.properties (e.g. a fresh clone or CI without secrets) the
+        // release APK is signed with the debug key so it still installs.
+        release { minifyEnabled false; signingConfig ksFile.exists() ? signingConfigs.release : signingConfigs.debug }
+    }
+    buildFeatures { buildConfig true }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
