@@ -22,3 +22,14 @@ console.log("length 1kg PLA+ @1.24:", ace.lengthMeters(1000, 1.24, 1.75), "m");
 assert.equal(ace.COLOR_ORDER, "BGR");
 assert.equal(ace.pagesToHex(ace.encode({ ...f, colorHex: "0000FF" }))[20], "FFFF0000");
 console.log("ALL OK");
+
+// Generic temperatures for the New filament form (added 2026-12): every ACE material has a row,
+// lookups ignore case, unknown variants fall back to their base material, then to PLA.
+for (const m of ace.ACE_MATERIALS) assert.ok(ace.GENERIC_TEMPS[m], `GENERIC_TEMPS missing ${m}`);
+assert.deepEqual(ace.genericTemps("asa"), { nozzle: 255, bed: 100 });
+assert.deepEqual(ace.genericTemps("PETG-HF"), ace.GENERIC_TEMPS["PETG"]);
+assert.deepEqual(ace.genericTemps("mystery"), ace.GENERIC_TEMPS["PLA"]);
+// Tag-write fallback ranges now cover materials that used to get PLA-like numbers.
+assert.deepEqual(ace.defaultTemps("PPS"), [300, 330, 100, 120]);
+assert.deepEqual(ace.defaultTemps("PA6-CF"), [270, 300, 70, 90]);
+console.log("GENERIC TEMPS OK");

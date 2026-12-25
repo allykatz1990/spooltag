@@ -22,12 +22,47 @@ export const ACE_MATERIALS = ["PLA", "PLA+", "PLA-CF", "PETG", "PETG-CF", "PET",
   "PP", "PP-CF", "PPS", "PPS-CF", "PVA", "BVOH", "PEBA", "PBT"];
 
 // Fallback temperature ranges [nozzleMin, nozzleMax, bedMin, bedMax] when Spoolman has none.
+// Used when writing a tag for a filament that has no temperatures saved in Spoolman.
+// 2026-12: extended to cover every material in ACE_MATERIALS. Before this, PET, HIPS,
+// PA6-CF, PAHT-CF, PP, PPS, PVA, BVOH, PEBA and PBT all fell back to PLA-like numbers.
+// Materials with a "-CF"/"-GF" suffix that aren't listed fall back to their base
+// material (see defaultTemps), so only the ones that differ need their own row.
 const DEFAULT_TEMPS = {
   "PLA": [195, 225, 55, 65], "PLA+": [205, 220, 55, 65], "PLA-CF": [210, 235, 50, 65],
-  "PETG": [230, 250, 70, 85], "PCTG": [240, 260, 70, 85], "ABS": [230, 255, 90, 105],
-  "ASA": [240, 265, 90, 105], "TPU": [210, 235, 40, 60], "PA": [250, 280, 70, 90],
-  "PC": [260, 290, 100, 115],
+  "PETG": [230, 250, 70, 85], "PET": [230, 255, 70, 85], "PCTG": [240, 260, 70, 85],
+  "ABS": [230, 255, 90, 105], "ASA": [240, 265, 90, 105], "HIPS": [220, 250, 90, 110],
+  "TPU": [210, 235, 40, 60], "PA": [250, 280, 70, 90], "PA6-CF": [270, 300, 70, 90],
+  "PAHT-CF": [270, 300, 80, 100], "PC": [260, 290, 100, 115], "PP": [220, 250, 80, 100],
+  "PPS": [300, 330, 100, 120], "PVA": [190, 215, 45, 60], "BVOH": [200, 220, 50, 65],
+  "PEBA": [220, 240, 40, 60], "PBT": [250, 270, 80, 100],
 };
+
+// Generic single print temperatures {nozzle, bed} in °C, one value each, for the
+// "New filament" form. Picking a material there fills the Nozzle °C and Bed °C boxes
+// with these (they stay editable). They're middle-of-the-road starting points for an
+// enclosed printer like the Kobra S1, not tuned values: the brand's label wins.
+// Every material in ACE_MATERIALS has a row here so the form never keeps a stale
+// value from the previously selected material.
+export const GENERIC_TEMPS = {
+  "PLA": { nozzle: 210, bed: 60 }, "PLA+": { nozzle: 215, bed: 60 }, "PLA-CF": { nozzle: 220, bed: 60 },
+  "PETG": { nozzle: 240, bed: 80 }, "PETG-CF": { nozzle: 250, bed: 80 },
+  "PET": { nozzle: 245, bed: 75 }, "PET-CF": { nozzle: 260, bed: 80 }, "PCTG": { nozzle: 250, bed: 80 },
+  "ABS": { nozzle: 250, bed: 100 }, "ASA": { nozzle: 255, bed: 100 }, "ASA-CF": { nozzle: 260, bed: 100 },
+  "HIPS": { nozzle: 235, bed: 100 }, "TPU": { nozzle: 225, bed: 50 },
+  "PA": { nozzle: 265, bed: 80 }, "PA-CF": { nozzle: 280, bed: 80 }, "PA-GF": { nozzle: 280, bed: 80 },
+  "PA6-CF": { nozzle: 290, bed: 80 }, "PAHT-CF": { nozzle: 290, bed: 90 },
+  "PC": { nozzle: 275, bed: 110 }, "PP": { nozzle: 235, bed: 90 }, "PP-CF": { nozzle: 245, bed: 90 },
+  "PPS": { nozzle: 315, bed: 110 }, "PPS-CF": { nozzle: 320, bed: 110 },
+  "PVA": { nozzle: 200, bed: 55 }, "BVOH": { nozzle: 210, bed: 60 },
+  "PEBA": { nozzle: 230, bed: 50 }, "PBT": { nozzle: 260, bed: 90 },
+};
+
+// Generic print temperatures for a material name (any case), e.g. "asa" -> {nozzle: 255, bed: 100}.
+// Unknown names try their base material ("PETG-HF" -> "PETG"), then fall back to PLA's.
+export function genericTemps(material) {
+  const m = String(material || "").trim().toUpperCase();
+  return GENERIC_TEMPS[m] || GENERIC_TEMPS[m.split("-")[0]] || GENERIC_TEMPS["PLA"];
+}
 
 const SKU_PAGES = [5, 6, 7, 8], BRAND_PAGES = [10, 11, 12, 13], TYPE_PAGES = [15, 16, 17, 18];
 
