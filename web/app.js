@@ -564,6 +564,11 @@ $("#scan").onclick = async () => {
 async function renderNew() {
   view.innerHTML = `<div class="loading">Loading…</div>`;
   const [filaments, vendors] = await Promise.all([loadFilaments(true), loadVendors(true)]);
+  // Brands for the Brand dropdown: every Spoolman vendor, sorted by how many filaments
+  // use it (the brands you buy most come first), then by name.
+  const useCount = {};
+  for (const f of filaments) if (f.vendor?.id) useCount[f.vendor.id] = (useCount[f.vendor.id] || 0) + 1;
+  const brands = [...vendors].sort((a, b) => (useCount[b.id] || 0) - (useCount[a.id] || 0) || a.name.localeCompare(b.name));
   view.innerHTML = `
     <a class="back" href="#/spools">‹ Spools</a>
     <h2>New spool</h2>
@@ -571,13 +576,21 @@ async function renderNew() {
     <div id="ex" class="card">
       <div class="list compact">${filaments.map((f) => `
         <label class="item pick"><input type="radio" name="fil" value="${f.id}">
-          ${swatch(f.color_hex)}<div class="grow"><div class="t">${esc(f.vendor?.name || "")} ${esc(f.name)}</div>
+          ${swatch(f.color_hex)}<div class="grow"><div class="t">${esc(`${f.vendor?.name || ""} ${f.name || ""}`.trim() || `Filament #${f.id}`)}</div>
           <div class="s">${esc(f.material || "")} · ${f.weight || "?"} g</div></div></label>`).join("") || `<div class="empty">No filaments yet — add one.</div>`}
       </div>
     </div>
     <div id="nf" class="card" hidden>
-      <label>Brand<input id="n-vendor" list="vendors" placeholder="e.g. Deeplee"></label>
-      <datalist id="vendors">${vendors.map((v) => `<option value="${esc(v.name)}">`).join("")}</datalist>
+      <!-- Brand: a real <select> of the brands (Spoolman vendors) already in Spoolman,
+           most-used first, plus "+ New brand…" which reveals a text box. This replaced an
+           <input list> + <datalist>, whose suggestions Android's WebView never drops down. -->
+      <label>Brand<select id="n-vendor-pick">
+        <option value="">No brand (generic)</option>
+        ${brands.map((v) => `<option value="${v.id}">${esc(v.name)}</option>`).join("")}
+        <option value="new">+ New brand…</option>
+      </select></label>
+      <!-- Wrapped in a div because the stylesheet's label{display:block} would override [hidden]. -->
+      <div id="n-vendor-new" hidden><label>New brand name<input id="n-vendor" placeholder="e.g. Deeplee"></label></div>
       <label>Name / colour name<input id="n-name" placeholder="e.g. Black"></label>
       <label>Material<select id="n-mat">${ace.ACE_MATERIALS.map((m) => `<option ${m === "PLA+" ? "selected" : ""}>${m}</option>`).join("")}</select></label>
       <div class="grid2">
@@ -585,8 +598,9 @@ async function renderNew() {
         <label>Net weight (g)<input id="n-weight" type="number" value="1000"></label>
         <label>Empty spool (g)<input id="n-spw" type="number" value="140"></label>
         <label>Density<input id="n-dens" type="number" step="0.01" value="1.24"></label>
-        <label>Nozzle °C<input id="n-noz" type="number" value="215"></label>
-        <label>Bed °C<input id="n-bed" type="number" value="60"></label>
+        <!-- Filled from the material's generic temperatures (ace.genericTemps); editable. -->
+        <label>Nozzle °C<input id="n-noz" type="number" value="${ace.genericTemps("PLA+").nozzle}"></label>
+        <label>Bed °C<input id="n-bed" type="number" value="${ace.genericTemps("PLA+").bed}"></label>
       </div>
     </div>
     <div class="card">
@@ -599,6 +613,24 @@ async function renderNew() {
   const setMode = (m) => { mode = m; $("#ex").hidden = m !== "ex"; $("#nf").hidden = m !== "nf"; $("#m-ex").classList.toggle("on", m === "ex"); $("#m-nf").classList.toggle("on", m === "nf"); };
   $("#m-ex").onclick = () => setMode("ex"); $("#m-nf").onclick = () => setMode("nf");
   if (!filaments.length) setMode("nf");
+
+  // Brand dropdown: "+ New brand…" shows the text box for a brand Spoolman doesn't have yet.
+  // With no brands in Spoolman at all, start on "+ New brand…" so the box is already open.
+  const vPick = $("#n-vendor-pick");
+  const syncBrand = () => { $("#n-vendor-new").hidden = vPick.value !== "new"; if (vPick.value === "new") $("#n-vendor").focus(); };
+  if (!brands.length) vPick.value = "new";
+  vPick.onchange = syncBrand;
+  $("#n-vendor-new").hidden = vPick.value !== "new";
+
+  // Material -> generic temperatures. Each time a material is picked, the Nozzle °C and
+  // Bed °C boxes are filled with that material's generic values (ace.GENERIC_TEMPS).
+  // They stay editable, and the typed values are what gets saved to Spoolman.
+  $("#n-mat").onchange = () => {
+    const t = ace.genericTemps($("#n-mat").value);
+    $("#n-noz").value = t.nozzle;
+    $("#n-bed").value = t.bed;
+  };
+
   $("#create").onclick = async () => {
     const btn = $("#create"); btn.disabled = true;
     try {
@@ -607,11 +639,20 @@ async function renderNew() {
         filamentId = Number(document.querySelector("input[name=fil]:checked")?.value);
         if (!filamentId) throw new Error("Pick a filament");
       } else {
-        const vname = $("#n-vendor").value.trim();
         const name = $("#n-name").value.trim();
         if (!name) throw new Error("Give the filament a name");
-        let vendor = vname ? vendors.find((v) => v.name.toLowerCase() === vname.toLowerCase()) : null;
-        if (vname && !vendor) vendor = await sm("/vendor", { method: "POST", body: { name: vname } });
+        // Brand: an existing vendor picked from the dropdown, a new one typed in, or none.
+        let vendor = null;
+        if (vPick.value === "new") {
+          const vname = $("#n-vendor").value.trim();
+          if (!vname) throw new Error("Type the new brand's name, or pick one from the list");
+          // A typed name that matches an existing brand (any case) reuses it instead of making a duplicate.
+          vendor = vendors.find((v) => v.name.toLowerCase() === vname.toLowerCase())
+            || await sm("/vendor", { method: "POST", body: { name: vname } });
+          cache.vendors = null;
+        } else if (vPick.value) {
+          vendor = vendors.find((v) => v.id === Number(vPick.value)) || null;
+        }
         const fil = await sm("/filament", { method: "POST", body: {
           name, vendor_id: vendor?.id, material: $("#n-mat").value, color_hex: $("#n-color").value.slice(1).toUpperCase(),
           weight: +$("#n-weight").value, spool_weight: +$("#n-spw").value, density: +$("#n-dens").value, diameter: 1.75,
